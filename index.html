@@ -1,0 +1,234 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>롤 내전 팀 편성</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101522;color:#fff;
+ font-family:Arial,sans-serif;padding:20px;
+}
+.container{max-width:1100px;margin:auto}
+h1{text-align:center;color:#f5c85b}
+.sub{text-align:center;color:#9ba8bd;margin-bottom:25px}
+.players{
+ display:grid;grid-template-columns:repeat(5,1fr);
+ gap:10px;margin-bottom:20px
+}
+.position{
+ background:#1c2638;padding:12px;border-radius:12px;
+ border:1px solid #34435b
+}
+.position h3{text-align:center;margin:0 0 10px;color:#f5c85b}
+input{
+ width:100%;padding:9px;margin:4px 0;
+ border-radius:6px;border:1px solid #536078;
+ background:#101522;color:white;text-align:center
+}
+.boards{
+ display:grid;grid-template-columns:repeat(5,1fr);
+ gap:10px
+}
+.board{
+ background:#1c2638;border-radius:12px;
+ padding:10px;text-align:center;border:1px solid #34435b;
+ min-width:0
+}
+.board h3{color:#f5c85b;margin:5px}
+svg{width:100%;height:210px;overflow:visible}
+.rail{stroke:#8493a9;stroke-width:3}
+.rung{stroke:#8493a9;stroke-width:3}
+.path{fill:none;stroke-width:4;stroke-linecap:round;
+ stroke-dasharray:1000;stroke-dashoffset:1000}
+.path.animate{animation:walk 2.5s ease-in-out forwards}
+@keyframes walk{to{stroke-dashoffset:0}}
+.ends{display:flex;justify-content:space-around;font-size:12px}
+.controls{text-align:center;margin:25px 0}
+button{
+ border:0;border-radius:9px;padding:14px 25px;
+ font-size:16px;font-weight:bold;cursor:pointer;margin:5px
+}
+.start{background:#f5c85b;color:#171b26}
+.reset{background:#39465d;color:white}
+.results{
+ display:grid;grid-template-columns:1fr 1fr;
+ gap:15px;margin-top:25px
+}
+.team{
+ background:#1c2638;border-radius:12px;padding:18px;
+ border:1px solid #34435b
+}
+.team h2{text-align:center}
+.team1 h2{color:#63b7ff}
+.team2 h2{color:#ff8585}
+.member{padding:8px;border-bottom:1px solid #34435b}
+.status{text-align:center;color:#f5c85b;min-height:20px}
+@media(max-width:700px){
+ body{padding:10px}
+ .players{grid-template-columns:repeat(2,1fr)}
+ .boards{grid-template-columns:repeat(2,1fr)}
+ .results{grid-template-columns:1fr}
+}
+@media(max-width:380px){
+ .boards{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>⚔ LOL 내전 팀 편성</h1>
+<p class="sub">5개 포지션 동시 사다리 추첨</p>
+
+<div class="players" id="players"></div>
+
+<div class="controls">
+<button class="start" onclick="start()">🎲 전체 사다리 시작</button>
+<button class="reset" onclick="resetAll()">초기화</button>
+</div>
+
+<div class="status" id="status">참가자 이름을 입력하고 추첨을 시작하세요!</div>
+<div class="boards" id="boards"></div>
+
+<div class="results">
+ <div class="team team1">
+  <h2>🔵 1팀</h2>
+  <div id="team1">추첨 대기 중</div>
+ </div>
+ <div class="team team2">
+  <h2>🔴 2팀</h2>
+  <div id="team2">추첨 대기 중</div>
+ </div>
+</div>
+</div>
+
+<script>
+const positions=["탑","정글","미드","원딜","서폿"];
+let ladders=[];
+let busy=false;
+
+const players=document.getElementById("players");
+const boards=document.getElementById("boards");
+
+positions.forEach((p,i)=>{
+ players.innerHTML+=`
+ <div class="position">
+ <h3>${p}</h3>
+ <input id="p${i}a" value="${p}A" placeholder="첫 번째 참가자">
+ <input id="p${i}b" value="${p}B" placeholder="두 번째 참가자">
+ </div>`;
+ boards.innerHTML+=`
+ <div class="board">
+ <h3>${p}</h3>
+ <svg id="svg${i}" viewBox="0 0 140 220"></svg>
+ <div class="ends"><span>1팀</span><span>2팀</span></div>
+ </div>`;
+});
+
+function createLadder(i){
+ const rows=10;
+ const x1=38,x2=102;
+ const top=15,bottom=195;
+ const gap=(bottom-top)/(rows+1);
+ const rungs=[];
+
+ for(let r=1;r<=rows;r++){
+   if(Math.random()<0.48) rungs.push(r);
+ }
+
+ // 두 출발자의 결과가 반드시 서로 다르도록 구성
+ const swap=rungs.length%2===0;
+ if(swap) rungs.push(rows+1);
+
+ const svg=document.getElementById("svg"+i);
+ let html=`
+ <line class="rail" x1="${x1}" y1="${top}" x2="${x1}" y2="${bottom}"/>
+ <line class="rail" x1="${x2}" y1="${top}" x2="${x2}" y2="${bottom}"/>`;
+
+ rungs.forEach(r=>{
+   const y=top+r*gap;
+   html+=`<line class="rung" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"/>`;
+ });
+
+ svg.innerHTML=html;
+ return {rungs,top,bottom,gap,x1,x2};
+}
+
+function makePath(ladder,start){
+ let lane=start;
+ let d=`M ${lane===0?ladder.x1:ladder.x2} ${ladder.top}`;
+ ladder.rungs.forEach(r=>{
+   const y=ladder.top+r*ladder.gap;
+   const x=lane===0?ladder.x1:ladder.x2;
+   const next=lane===0?ladder.x2:ladder.x1;
+   d+=` L ${x} ${y} L ${next} ${y}`;
+   lane=1-lane;
+ });
+ const x=lane===0?ladder.x1:ladder.x2;
+ d+=` L ${x} ${ladder.bottom}`;
+ return {d,lane};
+}
+
+function start(){
+ if(busy)return;
+ busy=true;
+ document.getElementById("status").textContent="🎲 사다리 진행 중...";
+ document.getElementById("team1").innerHTML="";
+ document.getElementById("team2").innerHTML="";
+
+ ladders=[];
+ const results=[[],[]];
+
+ positions.forEach((p,i)=>{
+   const a=document.getElementById(`p${i}a`).value.trim()||p+"A";
+   const b=document.getElementById(`p${i}b`).value.trim()||p+"B";
+   const ladder=createLadder(i);
+   ladders.push(ladder);
+
+   [a,b].forEach((name,startLane)=>{
+     const result=makePath(ladder,startLane);
+     results[result.lane].push({position:p,name});
+     const color=startLane===0?"#55baff":"#ff7777";
+     const path=document.createElementNS(
+       "http://www.w3.org/2000/svg","path");
+     path.setAttribute("d",result.d);
+     path.setAttribute("class","path");
+     path.setAttribute("stroke",color);
+     path.style.animationDelay="0s";
+     document.getElementById("svg"+i).appendChild(path);
+     path.getTotalLength();
+     path.classList.add("animate");
+   });
+ });
+
+ setTimeout(()=>{
+   document.getElementById("team1").innerHTML=
+     results[0].map(x=>`<div class="member">${x.position} · ${escapeHTML(x.name)}</div>`).join("");
+   document.getElementById("team2").innerHTML=
+     results[1].map(x=>`<div class="member">${x.position} · ${escapeHTML(x.name)}</div>`).join("");
+   document.getElementById("status").textContent="🎉 팀 편성 완료!";
+   busy=false;
+ },2700);
+}
+
+function escapeHTML(s){
+ return s.replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&#39;'
+ })[c]);
+}
+
+function resetAll(){
+ if(busy)return;
+ positions.forEach((p,i)=>{
+   document.getElementById("svg"+i).innerHTML="";
+ });
+ document.getElementById("team1").textContent="추첨 대기 중";
+ document.getElementById("team2").textContent="추첨 대기 중";
+ document.getElementById("status").textContent="참가자 이름을 입력하고 추첨을 시작하세요!";
+}
+</script>
+</body>
+</html>
